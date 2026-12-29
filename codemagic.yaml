@@ -1,0 +1,26 @@
+workflows:
+  ios-unsigned:
+    name: TubeFlip IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: latest
+    scripts:
+      - name: Generate project
+        script: |
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate
+          git checkout -- TubeFlip/App/Info.plist
+      - name: Build app
+        script: |
+          xcodebuild -project TubeFlip.xcodeproj -scheme TubeFlip \
+            -configuration Release -sdk iphoneos -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_IDENTITY="" clean build
+      - name: Make IPA
+        script: |
+          mkdir -p build/Payload
+          cp -R build/Build/Products/Release-iphoneos/TubeFlip.app build/Payload/
+          cd build && zip -r ../TubeFlip.ipa Payload
+    artifacts:
+      - TubeFlip.ipa
