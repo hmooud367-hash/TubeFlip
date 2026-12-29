@@ -3,6 +3,15 @@ name: Build TubeFlip IPA (iOS)
 on:
   workflow_dispatch:
     inputs:
+      runner:
+        description: "macOS Runner Pool"
+        required: false
+        default: "macos-15-intel"
+        type: choice
+        options:
+          - macos-15-intel
+          - macos-15
+          - macos-26
       bundle_id:
         description: "Custom Bundle Identifier (optional, e.g. com.yourname.tubeflip)"
         required: false
@@ -25,13 +34,33 @@ permissions:
   contents: write
 
 jobs:
+  validate:
+    name: Validate Project Files (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Validate plist, JSON assets, and YAML
+        run: |
+          python3 - <<'EOF'
+          import json, plistlib, pathlib
+          root = pathlib.Path(".")
+          with open(root / "TubeFlip/App/Info.plist", "rb") as f:
+              plistlib.load(f)
+          for jp in root.rglob("*.json"):
+              json.loads(jp.read_text(encoding="utf-8"))
+          print("All plist & JSON assets are valid.")
+          EOF
+          ruby -ryaml -e 'YAML.load_file("project.yml"); YAML.load_file(".github/workflows/build-ipa.yml"); puts "YAML files are valid."'
+
   build-ipa:
     name: Build Unsigned IPA on macOS
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Show Xcode version
         run: xcodebuild -version
@@ -45,9 +74,9 @@ jobs:
 
       - name: Apply optional custom app settings
         env:
-          INPUT_BUNDLE_ID: ${{ github.event.inputs.bundle_id }}
-          INPUT_DISPLAY_NAME: ${{ github.event.inputs.display_name }}
-          INPUT_VERSION: ${{ github.event.inputs.marketing_version }}
+          INPUT_BUNDLE_ID: ${{ inputs.bundle_id }}
+          INPUT_DISPLAY_NAME: ${{ inputs.display_name }}
+          INPUT_VERSION: ${{ inputs.marketing_version }}
         run: |
           if [ -n "$INPUT_BUNDLE_ID" ]; then
             sed -i '' "s/PRODUCT_BUNDLE_IDENTIFIER: .*/PRODUCT_BUNDLE_IDENTIFIER: ${INPUT_BUNDLE_ID}/" project.yml
@@ -80,7 +109,7 @@ jobs:
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_IDENTITY="" \
             DEVELOPMENT_TEAM="" \
             "${EXTRA_ARGS[@]}" \
             clean build
@@ -103,7 +132,7 @@ jobs:
           ls -lh TubeFlip.ipa
 
       - name: Upload TubeFlip.ipa artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: TubeFlip-iOS-IPA
           path: TubeFlip.ipa
